@@ -36,7 +36,14 @@ function renderTasks() {
   list.innerHTML = tasks.length
     ? tasks.map(taskRow).join('')
     : '<p class="tp-muted app-empty">沒有任務了，按「＋ 加一個任務」新增，或重新產生。</p>';
+  list.querySelectorAll('textarea').forEach(fitHeight);
   renderStats();
+}
+
+// 說明欄依內容自動長高，長的說明不會被切掉。
+function fitHeight(textarea) {
+  textarea.style.height = 'auto';
+  textarea.style.height = `${textarea.scrollHeight + 2}px`;
 }
 
 function taskRow(task, index) {
@@ -48,7 +55,7 @@ function taskRow(task, index) {
     <span class="app-draft-num">${String(index + 1).padStart(2, '0')}</span>
     <div class="app-draft-main">
       <input class="tp-input app-draft-title" data-field="title" value="${escapeHtml(task.title)}" maxlength="200" placeholder="任務名稱" aria-label="任務名稱">
-      <input class="tp-input app-draft-desc" data-field="description" value="${escapeHtml(task.description)}" maxlength="10000" placeholder="說明（選填）" aria-label="${name}的說明">
+      <textarea class="tp-input app-draft-desc" data-field="description" rows="1" maxlength="10000" placeholder="說明（選填）" aria-label="${name}的說明">${escapeHtml(task.description)}</textarea>
       <div class="app-draft-fields">
         <label>優先 <select class="tp-input" data-field="priority" aria-label="${name}的優先級">${options}</select></label>
         <label>日期 <input class="tp-input" type="date" data-field="due_date" value="${task.due_date ?? ''}" aria-label="${name}的建議日期"></label>
@@ -83,6 +90,7 @@ list.addEventListener('input', event => {
   if (field === 'estimated_minutes') task[field] = value === '' ? null : Number(value);
   else if (field === 'due_date') task[field] = value || null;
   else task[field] = value;
+  if (event.target.tagName === 'TEXTAREA') fitHeight(event.target);
   event.target.classList.remove('tp-input--error');
   edited = true;
   saveDraft(draft);
