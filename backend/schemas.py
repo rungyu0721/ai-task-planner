@@ -67,3 +67,21 @@ class TaskRead(TaskCreate):
     completed_at: datetime | None
     created_at: datetime
     updated_at: datetime
+
+
+class PlanPreview(BaseModel):
+    """AI 產生的任務草稿，尚未儲存。"""
+    summary: str
+    assumptions: list[str]
+    tasks: list[TaskCreate]
+    model: str
+    model_name: str
+
+
+class PlanSave(BaseModel):
+    """使用者確認（可能已修改）後的 AI 草稿：一次建立目標與所有任務。"""
+    model_config = ConfigDict(extra="forbid")
+
+    goal: GoalCreate
+    summary: str = Field(default="", max_length=2000)
+    tasks: list[TaskCreate] = Field(min_length=1, max_length=50)

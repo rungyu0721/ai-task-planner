@@ -40,6 +40,27 @@ select.tp-input.app-sort { width: auto; height: 32px; }
 .app-toast[hidden] { display: none; }
 .app-toast--error { background: var(--status-overdue); }
 
+/* 第八週：AI 任務草稿的可編輯列表 */
+.app-draft-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 12px; padding: 14px 16px; align-items: start; }
+.app-draft-row + .app-draft-row { border-top: 1px solid var(--line); }
+.app-draft-row .tp-input { height: 34px; }
+.app-draft-num { font: 600 13px var(--font-num); color: var(--ink-muted); padding-top: 8px; }
+.app-draft-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.app-draft-main .app-draft-title { font-weight: 500; }
+.app-draft-main .app-draft-desc { height: 30px; font-size: 13px; color: var(--ink-muted); }
+.app-draft-fields { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 2px; }
+.app-draft-fields label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-muted); }
+.app-draft-fields .tp-input { width: auto; }
+.app-draft-fields .app-draft-minutes { width: 80px; }
+.app-draft-actions { display: flex; gap: 2px; }
+.app-draft-actions .tp-btn { padding: 0 8px; }
+.app-draft-actions .tp-btn:disabled { opacity: 0.35; cursor: default; }
+
+@media (max-width: 767px) {
+  .app-draft-row { grid-template-columns: 24px minmax(0, 1fr); }
+  .app-draft-actions { grid-column: 2; }
+}
+
 @media (max-width: 767px) {
   .app-form-grid { grid-template-columns: 1fr; }
   .tp-task__side { flex-wrap: wrap; }

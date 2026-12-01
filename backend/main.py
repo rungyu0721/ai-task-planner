@@ -4,10 +4,13 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from backend.ai_planner import Generate, gemini_generator
+from backend.ai_routes import router as ai_router
 from backend.database import DEFAULT_DB_PATH, initialize
 from backend.routes import router
 
-def create_app(db_path: Path = DEFAULT_DB_PATH) -> FastAPI:
+def create_app(db_path: Path = DEFAULT_DB_PATH, generate: Generate | None = None) -> FastAPI:
+    """generate 是呼叫 AI 的函式；未指定時使用 Gemini，測試時可傳入假的函式。"""
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         initialize(app.state.db_path)
@@ -15,7 +18,9 @@ def create_app(db_path: Path = DEFAULT_DB_PATH) -> FastAPI:
 
     application = FastAPI(title="AI 智慧任務規劃與管理系統", lifespan=lifespan)
     application.state.db_path = Path(db_path)
+    application.state.generate = generate or gemini_generator()
     application.include_router(router)
+    application.include_router(ai_router)
     application.add_api_route("/api/hello", hello, methods=["GET"])
     application.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
     application.add_api_route("/", index, methods=["GET"], response_class=FileResponse)

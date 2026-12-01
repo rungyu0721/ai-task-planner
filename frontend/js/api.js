@@ -19,6 +19,7 @@ export async function api(path, { method = 'GET', body } = {}) {
 
 function errorMessage(status, data) {
   if (status === 404) return data?.detail || '找不到資料，可能已被刪除。';
+  if (status === 503) return data?.detail || 'AI 目前無法使用，請稍後再試。';
   if (status === 422) return '輸入的資料格式不正確，請檢查後再試一次。';
   return '伺服器發生錯誤，請稍後再試。';
 }
@@ -118,6 +119,26 @@ export function readForm(form) {
 export function fillForm(form, data) {
   for (const field of form.elements) {
     if (field.name) field.value = data[field.name] ?? '';
+  }
+}
+
+// AI 草稿暫存在分頁的 sessionStorage：從新增目標頁帶到預覽頁，重新整理也不會消失。
+const DRAFT_KEY = 'ai-draft';
+
+export function loadDraft() {
+  try {
+    return JSON.parse(sessionStorage.getItem(DRAFT_KEY));
+  } catch {
+    return null;
+  }
+}
+
+export function saveDraft(draft) {
+  try {
+    if (draft) sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    else sessionStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // 瀏覽器不允許儲存時（例如隱私模式），草稿只保留在目前頁面。
   }
 }
 

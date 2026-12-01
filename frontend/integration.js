@@ -36,8 +36,3 @@ document.addEventListener('click', event => {
   event.preventDefault();
   showPrototypeNotice();
 });
-
-// 手機可橫向查看任務草稿，避免固定欄寬把整個頁面撐開。
-if (location.pathname.endsWith('/ai-preview.html')) {
-  document.querySelector('.tp-grid-side > section')?.classList.add('tp-prototype-table');
-}

@@ -1,10 +1,12 @@
-"""AI 任務拆解：產生提示詞、規定 JSON 輸出格式，並檢查 AI 回傳的內容。
-
-第六週只處理「問什麼、回傳什麼格式、怎麼檢查」；網頁串接與錯誤重試在第七週。
+"""AI 任務拆解：產生提示詞、規定 JSON 輸出格式、檢查 AI 回傳的內容（第六週），
+以及呼叫 Gemini、失敗時自動改用備用模型（第七週）。
 """
+from collections.abc import Callable
 from datetime import date
 import json
+import logging
 import math
+import os
 import re
 from typing import Annotated, Literal
 
@@ -12,6 +14,15 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 
 MIN_TASKS = 3
 MAX_TASKS = 12
+
+# 依序嘗試的模型：前一個忙碌、額度用完或回傳格式錯誤時，改用下一個。
+MODELS = ("models/gemini-3.8-flash", "models/gemini-3.5-flash", "models/gemini-2.5-flash")
+MODEL_NAMES = {model: model.removeprefix("models/").replace("gemini-", "Gemini ").replace("-flash", " Flash")
+               for model in MODELS}
+# 這些錯誤換一個模型可能就會成功：429 額度用完、500/503/504 伺服器忙碌或逾時。
+RETRYABLE_CODES = {429, 500, 503, 504}
+
+logger = logging.getLogger(__name__)
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
 
@@ -31,11 +42,28 @@ class AiPlan(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     summary: Text
+    assumptions: list[Text] = Field(default_factory=list, max_length=5)
     tasks: list[AiTask] = Field(min_length=MIN_TASKS, max_length=MAX_TASKS)
 
 
 class PlanError(ValueError):
     """AI 回傳的內容無法使用（不是 JSON、缺欄位或格式錯誤）。"""
+
+
+class AiUnavailable(RuntimeError):
+    """所有模型都無法使用，或尚未設定金鑰；訊息會直接顯示給使用者。"""
+
+
+class ModelError(RuntimeError):
+    """單一模型呼叫失敗；retryable 表示可以改用下一個模型。"""
+
+    def __init__(self, message: str, retryable: bool):
+        super().__init__(message)
+        self.retryable = retryable
+
+
+# 呼叫 AI 的函式：傳入模型名稱與提示詞，回傳 AI 的文字。測試時可換成假的函式。
+Generate = Callable[[str, str], str]
 
 
 def build_prompt(title: str, description: str = "", target_date: date | None = None,
@@ -67,14 +95,16 @@ def build_prompt(title: str, description: str = "", target_date: date | None = N
         "3. 截止日期使用 YYYY-MM-DD 格式，不可早於今天" + ("，也不可晚於希望完成日期。" if target_date else "。"),
         "4. 截止日期要依執行順序由早到晚，並平均分配，不要全部擠在最後幾天。",
         "5. 優先級只能是 high、medium、low：關鍵或有先後依賴的任務設為 high。",
+        "6. 目標說明不清楚的地方，請自行做合理假設，並列在 assumptions（1～3 點），讓使用者確認。",
     ]
     if budget:
-        lines.append(f"6. 所有任務的預估時間加總，盡量不要超過 {budget} 分鐘。")
+        lines.append(f"7. 所有任務的預估時間加總，盡量不要超過 {budget} 分鐘。")
     lines += [
         "",
         "【輸出格式】",
         "只輸出一個 JSON 物件，不要加任何其他文字，欄位如下：",
-        '{"summary": "一兩句話說明整體規劃", "tasks": [{"title": "任務名稱", "description": "簡短說明",'
+        '{"summary": "一兩句話說明你對目標的理解與整體規劃", "assumptions": ["你做的假設"],'
+        ' "tasks": [{"title": "任務名稱", "description": "簡短說明",'
         ' "priority": "high", "due_date": "YYYY-MM-DD", "estimated_minutes": 60}]}',
         "所有文字使用繁體中文。",
     ]
@@ -113,3 +143,58 @@ def parse_plan(text: str, today: date | None = None, target_date: date | None = 
         if task.due_date and latest and task.due_date > latest:
             task.due_date = latest
     return plan
+
+
+def generate_plan(generate: Generate, title: str, description: str = "", target_date: date | None = None,
+                  weekly_hours: int | None = None, today: date | None = None) -> tuple[AiPlan, str]:
+    """依序嘗試 MODELS，回傳第一個成功且格式正確的規劃，以及實際使用的模型。"""
+    today = today or date.today()
+    prompt = build_prompt(title, description, target_date, weekly_hours, today)
+    for model in MODELS:
+        try:
+            plan = parse_plan(generate(model, prompt), today, target_date)
+        except ModelError as error:
+            if not error.retryable:
+                raise AiUnavailable(str(error)) from error
+            logger.warning("%s 無法使用，改用下一個模型：%s", model, error)
+        except PlanError as error:
+            logger.warning("%s 回傳格式錯誤，改用下一個模型：%s", model, error)
+        else:
+            return plan, model
+    raise AiUnavailable("AI 目前忙碌中，三個模型都暫時無法使用。請稍後再試，或先手動建立任務。")
+
+
+def gemini_generator() -> Generate:
+    """建立呼叫 Gemini 的函式；第一次使用時才讀取金鑰並建立連線。"""
+    client = None
+
+    def generate(model: str, prompt: str) -> str:
+        nonlocal client
+        from google import genai
+        from google.genai import errors, types
+
+        if client is None:
+            from dotenv import load_dotenv
+            load_dotenv()
+            api_key = os.getenv("GEMINI_API_KEY")
+            if not api_key:
+                raise ModelError("尚未設定 AI 金鑰（.env 的 GEMINI_API_KEY），目前無法使用 AI 拆解。", retryable=False)
+            # 不使用套件內建的重試：忙碌時直接換下一個模型，比在同一個模型上等待更快。
+            client = genai.Client(api_key=api_key, http_options=types.HttpOptions(
+                timeout=60_000, retry_options=types.HttpRetryOptions(attempts=1)))
+        try:
+            response = client.models.generate_content(
+                model=model, contents=prompt,
+                config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=AiPlan),
+            )
+        except errors.APIError as error:
+            if error.code in RETRYABLE_CODES:
+                raise ModelError(f"{error.code} {error.status}", retryable=True) from error
+            if error.code in (400, 401, 403) and "API key" in (error.message or ""):
+                raise ModelError("AI 金鑰無效，請確認 .env 的 GEMINI_API_KEY。", retryable=False) from error
+            raise ModelError(f"{error.code} {error.message}", retryable=True) from error
+        except Exception as error:  # 網路中斷、逾時等
+            raise ModelError(f"連線失敗：{error}", retryable=True) from error
+        return response.text or ""
+
+    return generate

@@ -48,6 +48,9 @@ function render() {
   document.title = `${goal.title}｜智慧任務規劃`;
   document.getElementById('goal-title').textContent = goal.title;
   document.getElementById('goal-description').textContent = goal.description;
+  const aiSummary = document.getElementById('goal-ai-summary');
+  aiSummary.hidden = !goal.ai_summary;
+  aiSummary.lastElementChild.textContent = goal.ai_summary ?? '';
 
   const meta = [];
   if (goal.target_date) {

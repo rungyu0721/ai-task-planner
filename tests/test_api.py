@@ -18,11 +18,11 @@ from backend.main import create_app
 
 
 @contextmanager
-def running_app(db_path):
+def running_app(db_path, generate=None):
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     address = f"http://127.0.0.1:{sock.getsockname()[1]}"
-    server = uvicorn.Server(uvicorn.Config(create_app(db_path), log_level="error"))
+    server = uvicorn.Server(uvicorn.Config(create_app(db_path, generate), log_level="error"))
     thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
     thread.start()
     try:
