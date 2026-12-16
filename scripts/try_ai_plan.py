@@ -70,6 +70,8 @@ for number, task in enumerate(plan.tasks, 1):
     print(f"{number:>2}. [{PRIORITY[task.priority]}] {task.title}（{due}，{task.estimated_minutes} 分鐘）")
     if task.description:
         print(f"    {task.description}")
+    if task.search_query:
+        print(f"    🔗 搜尋：{task.search_query}")
 
 total = sum(task.estimated_minutes for task in plan.tasks)
 budget = available_minutes(target, args.hours, today)

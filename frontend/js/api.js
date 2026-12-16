@@ -67,6 +67,39 @@ export function formatDate(value, short = false) {
   return short ? `${month}/${day}` : `${year}/${month}/${day}`;
 }
 
+// 今天（使用者本地時間）的 YYYY-MM-DD。
+export function todayISO() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+// 「加入 Google 日曆」連結：開啟後 Google 日曆會帶入任務名稱與說明，建立截止當天的全天活動。
+export function googleCalendarUrl(task, goalTitle) {
+  const start = new Date(`${task.due_date}T00:00:00`);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  const compact = date => `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`;
+  const details = [`目標：${goalTitle}`, task.description,
+    task.estimated_minutes ? `預估 ${task.estimated_minutes} 分鐘` : '',
+    task.link ? `開始任務：${task.link}` : ''].filter(Boolean).join('\n');
+  const params = new URLSearchParams({
+    action: 'TEMPLATE', text: task.title, dates: `${compact(start)}/${compact(end)}`, details,
+  });
+  return `https://calendar.google.com/calendar/render?${params}`;
+}
+
+// 任務下方的「開始任務」與「加入 Google 日曆」連結（皆在新分頁開啟）。
+export function taskLinks(task, goalTitle) {
+  const links = [];
+  if (task.link) {
+    links.push(`<a class="app-task-link" href="${escapeHtml(task.link)}" target="_blank" rel="noopener noreferrer">▶ 開始任務</a>`);
+  }
+  if (task.due_date && task.status !== 'completed') {
+    links.push(`<a class="app-task-link" href="${escapeHtml(googleCalendarUrl(task, goalTitle))}" target="_blank" rel="noopener noreferrer">＋ 加入 Google 日曆</a>`);
+  }
+  return links.length ? `<div class="app-task-links">${links.join('')}</div>` : '';
+}
+
 // 今天（使用者本地時間）到指定日期還有幾天。
 export function daysUntil(value) {
   const [year, month, day] = value.split('-').map(Number);
@@ -111,6 +144,7 @@ export function readForm(form) {
     if (!field.name || field.disabled) continue;
     if (field.type === 'number') body[field.name] = field.value === '' ? null : Number(field.value);
     else if (field.type === 'date') body[field.name] = field.value || null;
+    else if (field.type === 'url') body[field.name] = field.value.trim() || null;
     else body[field.name] = field.value;
   }
   return body;

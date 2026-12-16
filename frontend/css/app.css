@@ -61,6 +61,34 @@ select.tp-input.app-sort { width: auto; height: 32px; }
   .app-draft-actions { grid-column: 2; }
 }
 
+/* 第十週：任務連結（開始任務、加入 Google 日曆） */
+.app-task-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; }
+.app-task-link { font-size: 13px; font-weight: 500; color: var(--primary); text-decoration: none; }
+.app-task-link:hover { text-decoration: underline; }
+.app-draft-fields .app-draft-link { flex: 1 1 260px; }
+.app-draft-fields .app-draft-link .tp-input { flex: 1; min-width: 0; }
+.app-draft-fields .app-task-link { align-self: center; }
+
+/* 第九、十週：首頁與進度分析 */
+.app-stat-button { font: inherit; text-align: left; cursor: pointer; }
+.app-stat-button:hover { border-color: var(--status-overdue); }
+.app-row-link { color: inherit; text-decoration: none; }
+.app-row-link:hover { background: var(--surface-sunk); }
+.app-goal-progress { display: flex; flex-direction: column; gap: 4px; }
+.app-goal-progress__item { display: flex; flex-direction: column; gap: 6px; padding: 10px 8px; margin: 0 -8px; border-radius: var(--radius-md); color: inherit; text-decoration: none; }
+.app-goal-progress__item:hover { background: var(--surface-sunk); }
+.app-goal-progress__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.app-status-bars { display: flex; flex-direction: column; gap: 14px; }
+.app-status-row { display: grid; grid-template-columns: 48px 1fr auto; gap: 12px; align-items: center; font-size: 13px; }
+.app-status-row__track { height: 10px; border-radius: var(--radius-pill); background: var(--surface-sunk); overflow: hidden; }
+.app-status-row__track i { display: block; height: 100%; border-radius: var(--radius-pill); }
+.app-status-row__value { min-width: 72px; text-align: right; }
+.app-bar { outline: none; }
+.app-bar:focus-visible path { stroke: var(--ink); stroke-width: 2; }
+.app-bar path { transition: opacity 0.15s; }
+#weekly-chart svg:hover .app-bar path { opacity: 0.45; }
+#weekly-chart svg .app-bar:hover path, #weekly-chart svg .app-bar:focus path { opacity: 1; }
+
 @media (max-width: 767px) {
   .app-form-grid { grid-template-columns: 1fr; }
   .tp-task__side { flex-wrap: wrap; }

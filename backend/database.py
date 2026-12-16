@@ -52,5 +52,9 @@ def initialize(db_path: Path) -> None:
                 CREATE INDEX IF NOT EXISTS idx_tasks_goal_order
                     ON tasks(goal_id, sort_order, id);
             """)
+            # 第十週新增：任務連結（點擊即可開始任務）。舊的資料庫沒有這個欄位，自動補上。
+            columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
+            if "link" not in columns:
+                connection.execute("ALTER TABLE tasks ADD COLUMN link TEXT")
     finally:
         connection.close()

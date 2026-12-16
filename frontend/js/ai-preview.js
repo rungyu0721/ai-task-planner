@@ -60,6 +60,8 @@ function taskRow(task, index) {
         <label>優先 <select class="tp-input" data-field="priority" aria-label="${name}的優先級">${options}</select></label>
         <label>日期 <input class="tp-input" type="date" data-field="due_date" value="${task.due_date ?? ''}" aria-label="${name}的建議日期"></label>
         <label>預估 <input class="tp-input app-draft-minutes" type="number" min="1" step="1" data-field="estimated_minutes" value="${task.estimated_minutes ?? ''}" aria-label="${name}的預估分鐘"> 分鐘</label>
+        <label class="app-draft-link">連結 <input class="tp-input" type="url" data-field="link" value="${escapeHtml(task.link ?? '')}" maxlength="2000" placeholder="https://…（選填）" aria-label="${name}的連結"></label>
+        ${task.link ? `<a class="app-task-link" href="${escapeHtml(task.link)}" target="_blank" rel="noopener noreferrer">試開 ↗</a>` : ''}
       </div>
     </div>
     <div class="app-draft-actions">
@@ -88,7 +90,7 @@ list.addEventListener('input', event => {
   const task = draft.plan.tasks[Number(event.target.closest('[data-index]').dataset.index)];
   const value = event.target.value;
   if (field === 'estimated_minutes') task[field] = value === '' ? null : Number(value);
-  else if (field === 'due_date') task[field] = value || null;
+  else if (field === 'due_date' || field === 'link') task[field] = value.trim() || null;
   else task[field] = value;
   if (event.target.tagName === 'TEXTAREA') fitHeight(event.target);
   event.target.classList.remove('tp-input--error');
@@ -106,7 +108,7 @@ document.addEventListener('click', async event => {
     up: () => tasks.splice(index - 1, 0, ...tasks.splice(index, 1)),
     down: () => tasks.splice(index + 1, 0, ...tasks.splice(index, 1)),
     remove: () => tasks.splice(index, 1),
-    add: () => tasks.push({ title: '', description: '', priority: 'medium', due_date: null, estimated_minutes: 30 }),
+    add: () => tasks.push({ title: '', description: '', priority: 'medium', due_date: null, estimated_minutes: 30, link: null }),
     regenerate,
     cancel,
     save,
@@ -153,8 +155,8 @@ function cancel() {
 async function save() {
   if (!checkTasks()) return;
   setBusy(true);
-  const tasks = draft.plan.tasks.map(({ title, description, priority, due_date, estimated_minutes }) =>
-    ({ title, description, priority, due_date, estimated_minutes }));
+  const tasks = draft.plan.tasks.map(({ title, description, priority, due_date, estimated_minutes, link }) =>
+    ({ title, description, priority, due_date, estimated_minutes, link: link ?? null }));
   try {
     const goal = await api('/ai/save', {
       method: 'POST', body: { goal: draft.goal, summary: draft.plan.summary, tasks },
@@ -175,11 +177,13 @@ function checkTasks() {
     const minutes = row.querySelector('[data-field="estimated_minutes"]');
     if (!title.value.trim()) invalid.push(title);
     if (minutes.value !== '' && !(Number.isInteger(Number(minutes.value)) && Number(minutes.value) >= 1)) invalid.push(minutes);
+    const link = row.querySelector('[data-field="link"]');
+    if (link.value.trim() && !/^https?:\/\/\S+$/.test(link.value.trim())) invalid.push(link);
   });
   invalid.forEach(input => input.classList.add('tp-input--error'));
   if (invalid.length) {
     invalid[0].focus();
-    showToast('有任務名稱空白或預估時間不正確，請修正標紅的欄位。', 'error');
+    showToast('有任務名稱空白、預估時間或連結格式不正確，請修正標紅的欄位。', 'error');
   }
   return invalid.length === 0;
 }

@@ -1,7 +1,7 @@
 // 目標詳情：顯示目標與任務，並提供任務的新增、編輯、刪除、標記完成，以及目標的編輯、刪除。
 // 第五週：逾期任務標紅、逾期分頁，以及依截止日期或優先級排序。
 import {
-  api, daysUntil, dueHint, escapeHtml, fillForm, formatDate, isOverdue, PRIORITY, progressOf, readForm,
+  api, daysUntil, dueHint, taskLinks, escapeHtml, fillForm, formatDate, isOverdue, PRIORITY, progressOf, readForm,
   showToast, sortTasks, STATUS,
 } from './api.js';
 
@@ -63,6 +63,7 @@ function render() {
   if (goal.weekly_hours) meta.push(`每週 ${goal.weekly_hours} 小時`);
   meta.push(`建立於 ${formatDate(goal.created_at.slice(0, 10), true)}`);
   document.getElementById('goal-meta').textContent = meta.join(' · ');
+  document.getElementById('calendar-export').href = `/api/goals/${goal.id}/calendar.ics`;
 
   const { done, total, percent } = progressOf(tasks);
   document.getElementById('goal-bar').style.width = `${percent}%`;
@@ -97,7 +98,8 @@ function taskRow(task) {
       aria-label="${done ? '取消完成' : '標記完成'}：${escapeHtml(task.title)}" aria-pressed="${done}"></button>
     <div><div class="tp-task__title">${escapeHtml(task.title)}</div>
       ${task.description ? `<div class="tp-sm tp-muted">${escapeHtml(task.description)}</div>` : ''}
-      ${meta.length ? `<div class="tp-task__meta">${meta.join('')}</div>` : ''}</div>
+      ${meta.length ? `<div class="tp-task__meta">${meta.join('')}</div>` : ''}
+      ${taskLinks(task, goal.title)}</div>
     <div class="tp-task__side">
       ${overdue ? '<span class="tp-chip tp-chip--overdue">逾期</span>' : ''}
       <span class="tp-chip tp-chip--${status.chip}">${status.label}</span>

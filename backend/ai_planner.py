@@ -36,6 +36,8 @@ class AiTask(BaseModel):
     priority: Literal["high", "medium", "low"]
     due_date: date | None = None
     estimated_minutes: int = Field(ge=5, le=600)
+    # 第十週：點擊任務即可開始的搜尋關鍵字，系統會轉成搜尋連結；不需要時留空。
+    search_query: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] = ""
 
 
 class AiPlan(BaseModel):
@@ -96,16 +98,18 @@ def build_prompt(title: str, description: str = "", target_date: date | None = N
         "4. 截止日期要依執行順序由早到晚，並平均分配，不要全部擠在最後幾天。",
         "5. 優先級只能是 high、medium、low：關鍵或有先後依賴的任務設為 high。",
         "6. 目標說明不清楚的地方，請自行做合理假設，並列在 assumptions（1～3 點），讓使用者確認。",
+        "7. 需要查資料、練習或看教學的任務，在 search_query 提供搜尋關鍵字（例如「多益 Part 2 聽力練習題」），"
+        "讓使用者點一下就能開始；不要提供網址。不需要上網的任務（例如和組員開會）留空字串。",
     ]
     if budget:
-        lines.append(f"7. 所有任務的預估時間加總，盡量不要超過 {budget} 分鐘。")
+        lines.append(f"8. 所有任務的預估時間加總，盡量不要超過 {budget} 分鐘。")
     lines += [
         "",
         "【輸出格式】",
         "只輸出一個 JSON 物件，不要加任何其他文字，欄位如下：",
         '{"summary": "一兩句話說明你對目標的理解與整體規劃", "assumptions": ["你做的假設"],'
         ' "tasks": [{"title": "任務名稱", "description": "簡短說明",'
-        ' "priority": "high", "due_date": "YYYY-MM-DD", "estimated_minutes": 60}]}',
+        ' "priority": "high", "due_date": "YYYY-MM-DD", "estimated_minutes": 60, "search_query": "搜尋關鍵字"}]}',
         "所有文字使用繁體中文。",
     ]
     return "\n".join(lines)

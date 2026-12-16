@@ -22,7 +22,7 @@
 <div id="load-error" class="tp-alert tp-alert--error" hidden></div>
 <section class="tp-card" id="goal-header"><p class="tp-cap" style="margin:0 0 4px"><a href="goals.html" class="app-link">我的目標</a> / 目標詳情</p>
 <div class="tp-pagehead" style="align-items:flex-start"><div><h1 class="tp-h1" id="goal-title">載入中…</h1><p class="tp-sm tp-muted" style="margin:4px 0 0" id="goal-meta"></p><p class="tp-sm" style="margin:8px 0 0;white-space:pre-line" id="goal-description"></p><p class="tp-sm" style="margin:8px 0 0" id="goal-ai-summary" hidden><span class="tp-chip tp-chip--ai" style="margin-right:8px"><span class="tp-ai-dot"></span>AI 規劃</span><span></span></p></div>
-<div class="tp-row"><button type="button" class="tp-btn tp-btn--sm" data-action="edit-goal">編輯目標</button><button type="button" class="tp-btn tp-btn--danger tp-btn--sm" data-action="delete-goal">刪除目標</button></div></div>
+<div class="tp-row"><a class="tp-btn tp-btn--sm" id="calendar-export" download title="下載 .ics 檔，可匯入 Google 日曆">匯出到日曆</a><button type="button" class="tp-btn tp-btn--sm" data-action="edit-goal">編輯目標</button><button type="button" class="tp-btn tp-btn--danger tp-btn--sm" data-action="delete-goal">刪除目標</button></div></div>
 <div class="tp-row" style="margin-top:16px;gap:16px;flex-wrap:nowrap"><div class="tp-bar" style="flex:1"><i id="goal-bar" style="width:0%"></i></div><span class="tp-sm app-num" id="goal-progress">0 / 0 · 0%</span></div></section>
 <div class="tp-row" style="justify-content:space-between">
 <div class="tp-tabs" id="status-tabs" role="tablist"></div>
@@ -41,6 +41,7 @@
 <div class="tp-field"><label class="tp-field__label" for="task-due">截止日期</label><input id="task-due" name="due_date" type="date" class="tp-input"></div>
 <div class="tp-field"><label class="tp-field__label" for="task-minutes">預估時間（分鐘）</label><input id="task-minutes" name="estimated_minutes" type="number" min="1" step="1" class="tp-input"></div>
 </div>
+<div class="tp-field"><label class="tp-field__label" for="task-link">任務連結（選填）</label><input id="task-link" name="link" type="url" class="tp-input" maxlength="2000" placeholder="https://… 點「開始任務」時開啟的網頁"></div>
 <div class="tp-row" style="justify-content:flex-end"><button type="button" class="tp-btn tp-btn--ghost" data-close>取消</button><button type="submit" class="tp-btn tp-btn--primary">儲存</button></div>
 </form></dialog>
 <dialog id="goal-dialog" class="app-dialog"><form class="tp-col" style="gap:16px" novalidate>

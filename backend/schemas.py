@@ -5,6 +5,8 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+# 任務連結只接受 http(s) 網址，避免 javascript: 等危險連結。
+Link = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000, pattern=r"^https?://\S+$")]
 
 
 class GoalCreate(BaseModel):
@@ -33,6 +35,7 @@ class TaskCreate(BaseModel):
     due_date: date | None = None
     estimated_minutes: int | None = Field(default=None, ge=1, strict=True)
     sort_order: int = Field(default=0, ge=0, strict=True)
+    link: Link | None = None
 
 
 class GoalUpdate(BaseModel):
@@ -57,6 +60,7 @@ class TaskUpdate(BaseModel):
     due_date: date | None = None
     estimated_minutes: int | None = Field(default=None, ge=1, strict=True)
     sort_order: int = Field(default=None, ge=0, strict=True)
+    link: Link | None = None
 
 
 class TaskRead(TaskCreate):

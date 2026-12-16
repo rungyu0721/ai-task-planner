@@ -13,7 +13,8 @@ GOOD_REPLY = json.dumps({
     "summary": "分兩階段準備",
     "assumptions": ["每天晚上讀書"],
     "tasks": [{"title": f"任務{i}", "description": "", "priority": "medium",
-               "due_date": (date.today() + timedelta(days=i)).isoformat(), "estimated_minutes": 30}
+               "due_date": (date.today() + timedelta(days=i)).isoformat(), "estimated_minutes": 30,
+               "search_query": "多益 聽力練習" if i == 1 else ""}
               for i in range(1, 4)],
 }, ensure_ascii=False)
 
@@ -94,6 +95,9 @@ class AiApiTests(unittest.TestCase):
         self.assertEqual(draft["model_name"], "Gemini 3.5 Flash")
         self.assertEqual(draft["summary"], "分兩階段準備")
         self.assertEqual([task["sort_order"] for task in draft["tasks"]], [0, 1, 2])
+        # 搜尋關鍵字轉成搜尋連結；沒有關鍵字的任務沒有連結。
+        self.assertEqual([task["link"] for task in draft["tasks"]],
+                         ["https://www.google.com/search?q=%E5%A4%9A%E7%9B%8A+%E8%81%BD%E5%8A%9B%E7%B7%B4%E7%BF%92", None, None])
         self.assertEqual(self.request("/api/goals"), (200, []))  # 草稿不寫入資料庫
 
     def test_plan_errors(self):
@@ -108,7 +112,8 @@ class AiApiTests(unittest.TestCase):
         body = {"goal": {"title": "準備期中考", "target_date": "2026-12-31", "weekly_hours": 5},
                 "summary": "分兩階段準備",
                 "tasks": [{"title": "後做", "priority": "low", "sort_order": 9},
-                          {"title": "先做", "priority": "high", "due_date": "2026-12-10", "estimated_minutes": 45}]}
+                          {"title": "先做", "priority": "high", "due_date": "2026-12-10", "estimated_minutes": 45,
+                           "link": "https://example.com/start"}]}
         status, goal = self.request("/api/ai/save", body)
         self.assertEqual(status, 201)
         self.assertEqual(goal["ai_summary"], "分兩階段準備")
@@ -117,6 +122,7 @@ class AiApiTests(unittest.TestCase):
         self.assertEqual([task["sort_order"] for task in tasks], [0, 1])
         self.assertEqual({task["source"] for task in tasks}, {"ai"})
         self.assertEqual(tasks[1]["estimated_minutes"], 45)
+        self.assertEqual(tasks[1]["link"], "https://example.com/start")
 
     def test_save_is_all_or_nothing(self):
         self.start(FakeAi())

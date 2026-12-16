@@ -65,11 +65,11 @@ def create_task(goal_id: Identifier, body: TaskCreate, db: Database):
         cursor = db.execute(
             """INSERT INTO tasks
                (goal_id, title, description, priority, due_date, estimated_minutes,
-                sort_order, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                sort_order, link, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (goal_id, body.title, body.description, body.priority,
              body.due_date.isoformat() if body.due_date else None,
-             body.estimated_minutes, body.sort_order, now, now),
+             body.estimated_minutes, body.sort_order, body.link, now, now),
         )
     return dict(db.execute("SELECT * FROM tasks WHERE id = ?", (cursor.lastrowid,)).fetchone())
 

@@ -6,6 +6,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from backend.ai_planner import Generate, gemini_generator
 from backend.ai_routes import router as ai_router
+from backend.calendar_routes import router as calendar_router
+from backend.stats_routes import router as stats_router
 from backend.database import DEFAULT_DB_PATH, initialize
 from backend.routes import router
 
@@ -21,6 +23,8 @@ def create_app(db_path: Path = DEFAULT_DB_PATH, generate: Generate | None = None
     application.state.generate = generate or gemini_generator()
     application.include_router(router)
     application.include_router(ai_router)
+    application.include_router(stats_router)
+    application.include_router(calendar_router)
     application.add_api_route("/api/hello", hello, methods=["GET"])
     application.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
     application.add_api_route("/", index, methods=["GET"], response_class=FileResponse)
