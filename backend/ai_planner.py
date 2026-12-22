@@ -1,8 +1,9 @@
 """AI 任務拆解：產生提示詞、規定 JSON 輸出格式、檢查 AI 回傳的內容（第六週），
 以及呼叫 Gemini、失敗時自動改用備用模型（第七週）。
 加速：減少模型「思考」、前面的模型等太久就換下一個、最近忙碌的模型先跳過。
+串流：AI 一邊產生，一邊把已經寫完的任務送到畫面上。
 """
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from datetime import date
 import json
 import logging
@@ -72,8 +73,9 @@ class ModelError(RuntimeError):
         self.retryable = retryable
 
 
-# 呼叫 AI 的函式：傳入模型名稱與提示詞，回傳 AI 的文字。測試時可換成假的函式。
-Generate = Callable[[str, str], str]
+# 呼叫 AI 的函式：傳入模型名稱與提示詞，回傳 AI 的文字；
+# 可以一次回傳整段字串，也可以一段一段回傳（串流）。測試時可換成假的函式。
+Generate = Callable[[str, str], str | Iterable[str]]
 
 
 def build_prompt(title: str, description: str = "", target_date: date | None = None,
@@ -148,13 +150,69 @@ def parse_plan(text: str, today: date | None = None, target_date: date | None = 
         place = ".".join(str(part) for part in first["loc"]) or "整體"
         raise PlanError(f"AI 回傳的格式不正確（{place}：{first['msg']}）") from error
 
-    latest = target_date if target_date and target_date >= today else None
     for task in plan.tasks:
-        if task.due_date and task.due_date < today:
-            task.due_date = today
-        if task.due_date and latest and task.due_date > latest:
-            task.due_date = latest
+        keep_date_in_range(task, today, target_date)
     return plan
+
+
+def keep_date_in_range(task: AiTask, today: date, target_date: date | None) -> None:
+    """截止日期不可早於今天，也不可晚於希望完成日期（若完成日期還沒過）。"""
+    latest = target_date if target_date and target_date >= today else None
+    if task.due_date and task.due_date < today:
+        task.due_date = today
+    if task.due_date and latest and task.due_date > latest:
+        task.due_date = latest
+
+
+TASKS_START = re.compile(r'"tasks"\s*:\s*\[')
+
+
+class TaskScanner:
+    """從還沒寫完的 JSON 文字中，找出已經完整寫完的任務，讓畫面可以先顯示。"""
+
+    def __init__(self):
+        self.text = ""
+        self._pos: int | None = None  # 下一個要檢查的字元位置；None 表示還沒看到 "tasks": [
+        self._depth = 0
+        self._in_string = False
+        self._escape = False
+        self._start = 0
+        self._finished = False
+
+    def feed(self, chunk: str) -> list[AiTask]:
+        self.text += chunk
+        if self._pos is None:
+            match = TASKS_START.search(self.text)
+            if not match:
+                return []
+            self._pos = match.end()
+        found = []
+        while self._pos < len(self.text) and not self._finished:
+            char = self.text[self._pos]
+            if self._in_string:
+                if self._escape:
+                    self._escape = False
+                elif char == "\\":
+                    self._escape = True
+                elif char == '"':
+                    self._in_string = False
+            elif char == '"':
+                self._in_string = True
+            elif char == "{":
+                if self._depth == 0:
+                    self._start = self._pos
+                self._depth += 1
+            elif char == "}":
+                self._depth -= 1
+                if self._depth == 0:
+                    try:
+                        found.append(AiTask.model_validate_json(self.text[self._start:self._pos + 1]))
+                    except ValidationError:
+                        pass  # 格式不對的任務先不顯示，最後整份檢查時會處理
+            elif char == "]" and self._depth == 0:
+                self._finished = True
+            self._pos += 1
+        return found
 
 
 class ModelCooldown:
@@ -182,15 +240,24 @@ class ModelCooldown:
         return [m for m in models if m not in cooling] + [m for m in models if m in cooling]
 
 
-def generate_plan(generate: Generate, title: str, description: str = "", target_date: date | None = None,
-                  weekly_hours: int | None = None, today: date | None = None,
-                  cooldown: ModelCooldown | None = None) -> tuple[AiPlan, str]:
-    """依序嘗試 MODELS，回傳第一個成功且格式正確的規劃，以及實際使用的模型。"""
+def stream_plan(generate: Generate, title: str, description: str = "", target_date: date | None = None,
+                weekly_hours: int | None = None, today: date | None = None,
+                cooldown: ModelCooldown | None = None) -> Iterator[tuple[str, object]]:
+    """依序嘗試 MODELS，一邊產生一邊回報進度：
+    ("model", 模型) 開始使用某個模型（換模型時，之前顯示的任務要清掉）；
+    ("task", AiTask) 又寫完一個任務；("plan", (AiPlan, 模型)) 全部完成且格式正確。"""
     today = today or date.today()
     prompt = build_prompt(title, description, target_date, weekly_hours, today)
     for model in cooldown.order(MODELS) if cooldown else MODELS:
+        yield "model", model
+        scanner = TaskScanner()
         try:
-            plan = parse_plan(generate(model, prompt), today, target_date)
+            result = generate(model, prompt)
+            for chunk in [result] if isinstance(result, str) else result:
+                for task in scanner.feed(chunk):
+                    keep_date_in_range(task, today, target_date)
+                    yield "task", task
+            plan = parse_plan(scanner.text, today, target_date)
         except ModelError as error:
             if not error.retryable:
                 raise AiUnavailable(str(error)) from error
@@ -200,10 +267,21 @@ def generate_plan(generate: Generate, title: str, description: str = "", target_
         else:
             if cooldown:
                 cooldown.succeeded(model)
-            return plan, model
+            yield "plan", (plan, model)
+            return
         if cooldown:
             cooldown.failed(model)
     raise AiUnavailable("AI 目前忙碌中，三個模型都暫時無法使用。請稍後再試，或先手動建立任務。")
+
+
+def generate_plan(generate: Generate, title: str, description: str = "", target_date: date | None = None,
+                  weekly_hours: int | None = None, today: date | None = None,
+                  cooldown: ModelCooldown | None = None) -> tuple[AiPlan, str]:
+    """不需要顯示進度時使用：回傳第一個成功且格式正確的規劃，以及實際使用的模型。"""
+    for kind, value in stream_plan(generate, title, description, target_date, weekly_hours, today, cooldown):
+        if kind == "plan":
+            return value
+    raise AiUnavailable("AI 目前無法使用，請稍後再試。")  # stream_plan 一定會回傳結果或丟出錯誤
 
 
 def thinking_config(model: str):
@@ -216,10 +294,10 @@ def thinking_config(model: str):
 
 
 def gemini_generator() -> Generate:
-    """建立呼叫 Gemini 的函式；第一次使用時才讀取金鑰並建立連線。"""
+    """建立呼叫 Gemini 的函式（串流，一段一段回傳文字）；第一次使用時才讀取金鑰並建立連線。"""
     client = None
 
-    def generate(model: str, prompt: str) -> str:
+    def generate(model: str, prompt: str) -> Iterator[str]:
         nonlocal client
         from google import genai
         from google.genai import errors, types
@@ -235,7 +313,7 @@ def gemini_generator() -> Generate:
                 timeout=LAST_TIMEOUT * 1000, retry_options=types.HttpRetryOptions(attempts=1)))
         timeout = LAST_TIMEOUT if model == MODELS[-1] else FALLBACK_TIMEOUT
         try:
-            response = client.models.generate_content(
+            stream = client.models.generate_content_stream(
                 model=model, contents=prompt,
                 config=types.GenerateContentConfig(
                     response_mime_type="application/json", response_schema=AiPlan,
@@ -243,6 +321,9 @@ def gemini_generator() -> Generate:
                     http_options=types.HttpOptions(timeout=timeout * 1000,
                                                    retry_options=types.HttpRetryOptions(attempts=1))),
             )
+            for chunk in stream:
+                if chunk.text:
+                    yield chunk.text
         except errors.APIError as error:
             if error.code in RETRYABLE_CODES:
                 raise ModelError(f"{error.code} {error.status}", retryable=True) from error
@@ -251,6 +332,5 @@ def gemini_generator() -> Generate:
             raise ModelError(f"{error.code} {error.message}", retryable=True) from error
         except Exception as error:  # 網路中斷、逾時等
             raise ModelError(f"連線失敗：{error}", retryable=True) from error
-        return response.text or ""
 
     return generate

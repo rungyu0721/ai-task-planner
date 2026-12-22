@@ -1,10 +1,13 @@
-"""第七、八週：AI 拆解目標（自動切換備用模型），以及確認後一次儲存目標與任務。"""
+"""第七、八週：AI 拆解目標（自動切換備用模型），以及確認後一次儲存目標與任務。
+串流版本會一邊產生一邊把任務送到畫面上。"""
 from datetime import datetime, timezone
+import json
 from urllib.parse import quote_plus
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
 
-from backend.ai_planner import MODEL_NAMES, AiUnavailable, generate_plan
+from backend.ai_planner import MODEL_NAMES, AiPlan, AiTask, AiUnavailable, generate_plan, stream_plan
 from backend.routes import Database, find_goal
 from backend.schemas import GoalCreate, GoalRead, PlanPreview, PlanSave, TaskCreate
 
@@ -26,10 +29,43 @@ def create_plan(body: GoalCreate, request: Request):
                                     cooldown=request.app.state.cooldown)
     except AiUnavailable as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
-    tasks = [TaskCreate(**task.model_dump(exclude={"search_query"}), sort_order=index,
-                        link=search_link(task.search_query))
-             for index, task in enumerate(plan.tasks)]
-    return PlanPreview(summary=plan.summary, assumptions=plan.assumptions, tasks=tasks,
+    return to_preview(plan, model)
+
+
+@router.post("/plan/stream")
+def stream_plan_route(body: GoalCreate, request: Request):
+    """與 /plan 相同，但一邊產生一邊回傳，每行一個 JSON：
+    {"type": "model"} 開始使用某個模型（換模型時畫面要清掉已顯示的任務）、
+    {"type": "task"} 又完成一個任務、{"type": "done"} 完整草稿、{"type": "error"} 無法使用。"""
+    def events():
+        index = 0
+        try:
+            for kind, value in stream_plan(request.app.state.generate, body.title, body.description,
+                                           body.target_date, body.weekly_hours,
+                                           cooldown=request.app.state.cooldown):
+                if kind == "model":
+                    index = 0
+                    event = {"type": "model", "model": value, "model_name": MODEL_NAMES[value]}
+                elif kind == "task":
+                    event = {"type": "task", "task": to_task(value, index).model_dump(mode="json")}
+                    index += 1
+                else:
+                    event = {"type": "done", "plan": to_preview(*value).model_dump(mode="json")}
+                yield json.dumps(event, ensure_ascii=False) + "\n"
+        except AiUnavailable as error:
+            yield json.dumps({"type": "error", "detail": str(error)}, ensure_ascii=False) + "\n"
+
+    return StreamingResponse(events(), media_type="application/x-ndjson")
+
+
+def to_task(task: AiTask, index: int) -> TaskCreate:
+    return TaskCreate(**task.model_dump(exclude={"search_query"}), sort_order=index,
+                      link=search_link(task.search_query))
+
+
+def to_preview(plan: AiPlan, model: str) -> PlanPreview:
+    return PlanPreview(summary=plan.summary, assumptions=plan.assumptions,
+                       tasks=[to_task(task, index) for index, task in enumerate(plan.tasks)],
                        model=model, model_name=MODEL_NAMES[model])
 
 

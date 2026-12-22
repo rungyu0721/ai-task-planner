@@ -5,8 +5,10 @@ import logging
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from urllib.request import Request, urlopen
 
-from backend.ai_planner import MODELS, AiUnavailable, ModelCooldown, ModelError, generate_plan
+from backend.ai_planner import (MODELS, AiUnavailable, ModelCooldown, ModelError, TaskScanner, generate_plan,
+                                stream_plan)
 from tests import test_api
 
 GOOD_REPLY = json.dumps({
@@ -93,6 +95,39 @@ class FallbackTests(unittest.TestCase):
         self.assertEqual(ai.models, [MODELS[0]])
 
 
+def pieces(text, size=7):
+    """把 AI 的回覆切成小段，模擬串流一段一段送來。"""
+    return (text[i:i + size] for i in range(0, len(text), size))
+
+
+class StreamTests(unittest.TestCase):
+    def setUp(self):
+        logging.disable(logging.WARNING)
+        self.addCleanup(logging.disable, logging.NOTSET)
+
+    def test_scanner_finds_each_finished_task(self):
+        tricky = json.dumps({"summary": "用 {大括號} 和 \"引號\"", "tasks": [
+            {"title": "讀 {第一章}", "description": "注意 \"}\" 符號", "priority": "high", "estimated_minutes": 30},
+            {"title": "寫筆記", "priority": "low", "estimated_minutes": 20},
+        ]}, ensure_ascii=False)
+        scanner, titles = TaskScanner(), []
+        for index, chunk in enumerate(pieces(tricky, 1)):
+            found = scanner.feed(chunk)
+            titles += [task.title for task in found]
+            if found and found[0].title == "讀 {第一章}":
+                self.assertLess(index, len(tricky) - 10)  # 第一個任務寫完就出現，不用等整份回覆
+        self.assertEqual(titles, ["讀 {第一章}", "寫筆記"])
+        self.assertEqual(scanner.text, tricky)
+
+    def test_stream_reports_progress_and_restarts_on_fallback(self):
+        ai = FakeAi(BUSY, pieces(GOOD_REPLY))
+        events = list(stream_plan(ai, "準備期中考"))
+        self.assertEqual([kind for kind, _ in events], ["model", "model", "task", "task", "task", "plan"])
+        self.assertEqual([value for kind, value in events if kind == "model"], list(MODELS[:2]))
+        plan, model = events[-1][1]
+        self.assertEqual((model, len(plan.tasks)), (MODELS[1], 3))
+
+
 class AiApiTests(unittest.TestCase):
     request = test_api.ApiTests.request
 
@@ -126,6 +161,31 @@ class AiApiTests(unittest.TestCase):
         status, body = self.request("/api/ai/plan", {"title": "準備期中考"})
         self.assertEqual(status, 503)
         self.assertIn("稍後再試", body["detail"])
+
+    def stream(self, body):
+        request = Request(self.base + "/api/ai/plan/stream", json.dumps(body).encode(),
+                          {"Content-Type": "application/json"})
+        with urlopen(request) as response:
+            self.assertEqual(response.headers["Content-Type"], "application/x-ndjson")
+            return [json.loads(line) for line in response.read().decode().splitlines()]
+
+    def test_plan_stream(self):
+        self.start(FakeAi(BUSY, pieces(GOOD_REPLY)))
+        events = self.stream({"title": "準備期中考"})
+        self.assertEqual([event["type"] for event in events], ["model", "model", "task", "task", "task", "done"])
+        self.assertEqual(events[1]["model_name"], "Gemini 3.5 Flash")
+        self.assertEqual([event["task"]["title"] for event in events[2:5]], ["任務1", "任務2", "任務3"])
+        self.assertEqual([event["task"]["sort_order"] for event in events[2:5]], [0, 1, 2])
+        self.assertTrue(events[2]["task"]["link"].startswith("https://www.google.com/search?q="))
+        self.assertEqual(events[-1]["plan"]["model"], MODELS[1])
+        self.assertEqual(len(events[-1]["plan"]["tasks"]), 3)
+        self.assertEqual(self.request("/api/goals"), (200, []))  # 草稿不寫入資料庫
+
+    def test_plan_stream_error(self):
+        self.start(FakeAi(BUSY, BUSY, BUSY))
+        events = self.stream({"title": "準備期中考"})
+        self.assertEqual([event["type"] for event in events], ["model"] * 3 + ["error"])
+        self.assertIn("稍後再試", events[-1]["detail"])
 
     def test_save_creates_goal_and_tasks(self):
         self.start(FakeAi())

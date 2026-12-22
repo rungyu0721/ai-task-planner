@@ -17,7 +17,7 @@ export async function api(path, { method = 'GET', body } = {}) {
   return data;
 }
 
-function errorMessage(status, data) {
+export function errorMessage(status, data) {
   if (status === 404) return data?.detail || '找不到資料，可能已被刪除。';
   if (status === 503) return data?.detail || 'AI 目前無法使用，請稍後再試。';
   if (status === 422) return '輸入的資料格式不正確，請檢查後再試一次。';

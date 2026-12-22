@@ -160,6 +160,9 @@ class BrowserTests(unittest.TestCase):
         expect(page.locator("#app-toast")).to_contain_text("稍後再試")  # 三個模型都失敗
         self.ai.queue = [BUSY]  # 第一個模型忙碌，自動改用第二個
         page.get_by_role("button", name="AI 幫我拆解").click()
+        # 串流：拆出來的任務先一個一個顯示在畫面上，完成後才進入預覽頁。
+        expect(page.locator("#ai-live-list li")).to_have_count(4)
+        expect(page.locator("#ai-live-status")).to_contain_text("完成！共 4 個任務")
         page.wait_for_url("**/ai-preview.html")
         expect(page.locator("#draft-model")).to_have_text("由 Gemini 3.5 Flash 產生")
         rows = page.locator(".app-draft-row")

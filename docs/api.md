@@ -17,6 +17,7 @@
 | PATCH | `/api/tasks/{task_id}` | 修改任務、標記完成 |
 | DELETE | `/api/tasks/{task_id}` | 刪除任務 |
 | POST | `/api/ai/plan` | AI 拆解目標，回傳任務草稿（不儲存） |
+| POST | `/api/ai/plan/stream` | 同上，但一邊產生一邊回傳任務（網頁使用這個） |
 | POST | `/api/ai/save` | 一次儲存目標與確認後的任務 |
 | GET | `/api/stats` | 首頁與進度分析的統計資料 |
 | GET | `/api/goals/{goal_id}/calendar.ics` | 匯出目標的行事曆檔 |
@@ -88,6 +89,24 @@ PATCH /api/tasks/12
 ```
 
 `link` 由 AI 提供的搜尋關鍵字轉成 Google 搜尋連結；不需要上網的任務為 `null`。
+
+### `POST /api/ai/plan/stream`
+
+傳入的欄位與 `/api/ai/plan` 相同，但 AI 每寫完一個任務就先回傳，畫面可以一個一個顯示。回應格式為 `application/x-ndjson`，**每行一個 JSON**：
+
+```json
+{"type": "model", "model": "models/gemini-3.8-flash", "model_name": "Gemini 3.8 Flash"}
+{"type": "model", "model": "models/gemini-3.5-flash", "model_name": "Gemini 3.5 Flash"}
+{"type": "task", "task": {"title": "完成一回完整模擬測驗", "priority": "high", "sort_order": 0, "...": "..."}}
+{"type": "done", "plan": {"summary": "...", "tasks": ["..."], "model": "models/gemini-3.5-flash"}}
+```
+
+- `model`：開始使用某個模型；出現第二次表示前一個模型忙碌，已顯示的任務要清掉重來。
+- `task`：又完成一個任務，格式與草稿中的任務相同。
+- `done`：完整草稿，內容與 `/api/ai/plan` 的回應相同，以這份為準。
+- `error`：三個模型都無法使用，`detail` 為給使用者看的提示（HTTP 狀態仍是 200，因為回應已經開始傳送）。
+
+**加速設定**：3.x 模型思考等級設為 LOW、2.5 關閉思考；前兩個模型 30 秒沒回應就換下一個；失敗過的模型 5 分鐘內排到最後。
 
 ### `POST /api/ai/save`
 
