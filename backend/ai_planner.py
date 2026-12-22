@@ -20,9 +20,11 @@ MIN_TASKS = 3
 MAX_TASKS = 12
 
 # 依序嘗試的模型：前一個忙碌、額度用完或回傳格式錯誤時，改用下一個。
-MODELS = ("models/gemini-3.8-flash", "models/gemini-3.5-flash", "models/gemini-2.5-flash")
-MODEL_NAMES = {model: model.removeprefix("models/").replace("gemini-", "Gemini ").replace("-flash", " Flash")
-               for model in MODELS}
+# Google 忙碌時常常好幾個模型同時 503，所以多準備幾個；Lite 品質較簡略，放最後。
+MODELS = ("models/gemini-3.8-flash", "models/gemini-3.7-flash", "models/gemini-3.5-flash",
+          "models/gemini-2.5-flash", "models/gemini-3.1-flash-lite")
+MODEL_NAMES = {model: model.removeprefix("models/").replace("gemini-", "Gemini ")
+               .replace("-flash", " Flash").replace("-lite", " Lite") for model in MODELS}
 # 這些錯誤換一個模型可能就會成功：429 額度用完、500/503/504 伺服器忙碌或逾時。
 RETRYABLE_CODES = {429, 500, 503, 504}
 # 前面的模型最多等多久就換下一個（秒）；最後一個模型沒有退路，等久一點。
@@ -271,7 +273,7 @@ def stream_plan(generate: Generate, title: str, description: str = "", target_da
             return
         if cooldown:
             cooldown.failed(model)
-    raise AiUnavailable("AI 目前忙碌中，三個模型都暫時無法使用。請稍後再試，或先手動建立任務。")
+    raise AiUnavailable("AI 目前忙碌中，所有模型都暫時無法使用。請稍後再試，或先手動建立任務。")
 
 
 def generate_plan(generate: Generate, title: str, description: str = "", target_date: date | None = None,

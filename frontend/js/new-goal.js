@@ -1,6 +1,6 @@
 // 新增目標：手動建立目標，或請 AI 拆解成任務草稿（第七週），草稿到預覽頁確認後才儲存（第八週）。
 // AI 拆解時一邊產生一邊顯示任務（串流），不用盯著轉圈圈等到最後。
-import { PRIORITY, api, errorMessage, escapeHtml, formatDate, readForm, saveDraft, showToast } from './api.js';
+import { PRIORITY, api, errorMessage, escapeHtml, formatDate, readForm, saveDraft, showToast } from './api.js?v=2';
 
 const form = document.getElementById('goal-form');
 const titleInput = form.elements.title;

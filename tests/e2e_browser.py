@@ -15,7 +15,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from urllib.parse import parse_qs, urlparse
 
-from backend.ai_planner import ModelError
+from backend.ai_planner import MODELS, ModelError
 from tests import test_api
 
 try:
@@ -152,19 +152,19 @@ class BrowserTests(unittest.TestCase):
 
     def test_ai_plan_fallback_edit_and_save(self):
         page = self.page
-        self.ai.queue = [BUSY, BUSY, BUSY]
+        self.ai.queue = [BUSY] * len(MODELS)
         self.open("new-goal.html")
         page.fill("#goal-title", "準備多益考試")
         page.fill("#goal-date", d(30))
         page.get_by_role("button", name="AI 幫我拆解").click()
-        expect(page.locator("#app-toast")).to_contain_text("稍後再試")  # 三個模型都失敗
+        expect(page.locator("#app-toast")).to_contain_text("稍後再試")  # 所有模型都失敗
         self.ai.queue = [BUSY]  # 第一個模型忙碌，自動改用第二個
         page.get_by_role("button", name="AI 幫我拆解").click()
         # 串流：拆出來的任務先一個一個顯示在畫面上，完成後才進入預覽頁。
         expect(page.locator("#ai-live-list li")).to_have_count(4)
         expect(page.locator("#ai-live-status")).to_contain_text("完成！共 4 個任務")
         page.wait_for_url("**/ai-preview.html")
-        expect(page.locator("#draft-model")).to_have_text("由 Gemini 3.5 Flash 產生")
+        expect(page.locator("#draft-model")).to_have_text("由 Gemini 3.7 Flash 產生")
         rows = page.locator(".app-draft-row")
         expect(rows).to_have_count(4)
         expect(rows.nth(0).locator('[data-field="link"]')).to_have_value(re.compile(r"^https://www\.google\.com/search"))

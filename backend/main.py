@@ -31,6 +31,15 @@ def create_app(db_path: Path = DEFAULT_DB_PATH, generate: Generate | None = None
     application.include_router(search_router)
     application.add_api_route("/api/hello", hello, methods=["GET"])
     application.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
+
+    @application.middleware("http")
+    async def always_check_for_updates(request, call_next):
+        """網頁檔案改過後，瀏覽器要拿新版，不能沿用快取的舊版 JS / CSS。
+        no-cache 不是不快取：檔案沒變時伺服器回 304，一樣很快。"""
+        response = await call_next(request)
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
     application.add_api_route("/", index, methods=["GET"], response_class=FileResponse)
     return application
 

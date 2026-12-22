@@ -3,7 +3,7 @@
 import {
   api, daysUntil, dueHint, taskLinks, escapeHtml, fillForm, formatDate, isOverdue, PRIORITY, progressOf, readForm,
   showToast, sortTasks, STATUS,
-} from './api.js';
+} from './api.js?v=2';
 
 const goalId = Number(new URLSearchParams(location.search).get('id'));
 const taskList = document.getElementById('task-list');

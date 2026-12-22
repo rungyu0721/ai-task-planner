@@ -1,8 +1,8 @@
 // 首頁（第九週）：統計卡片、近期任務（今天／本週／逾期）、整體完成率與各目標進度。
 import {
   api, daysUntil, escapeHtml, formatDate, PRIORITY, showToast, STATUS, taskLinks, todayISO,
-} from './api.js';
-import { completionRing, goalProgressList } from './charts.js';
+} from './api.js?v=2';
+import { completionRing, goalProgressList } from './charts.js?v=2';
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 const TABS = [

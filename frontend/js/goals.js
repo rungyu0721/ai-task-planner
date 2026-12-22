@@ -1,5 +1,5 @@
 // 我的目標：列出所有目標與各自的完成進度；可依狀態篩選，或以關鍵字搜尋目標與任務（第十一週）。
-import { api, escapeHtml, formatDate, isOverdue, PRIORITY, progressOf, STATUS } from './api.js';
+import { api, escapeHtml, formatDate, isOverdue, PRIORITY, progressOf, STATUS } from './api.js?v=2';
 
 const list = document.getElementById('goal-list');
 const searchInput = document.getElementById('goal-search');

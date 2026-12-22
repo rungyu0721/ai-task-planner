@@ -1,5 +1,5 @@
 // AI 任務預覽（第八週）：顯示 AI 草稿，可修改、刪除、調整順序、新增或重新產生；確認後一次儲存目標與任務。
-import { api, escapeHtml, formatDate, loadDraft, PRIORITY, saveDraft, showToast } from './api.js';
+import { api, escapeHtml, formatDate, loadDraft, PRIORITY, saveDraft, showToast } from './api.js?v=2';
 
 const list = document.getElementById('draft-list');
 let draft = loadDraft(); // { goal: 使用者填的目標, plan: AI 回傳的草稿 }

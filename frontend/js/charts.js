@@ -1,5 +1,5 @@
 // 第九、十週：首頁與進度分析共用的圖表（以 SVG 繪製，顏色沿用 tokens.css 的狀態色）。
-import { escapeHtml, formatDate } from './api.js';
+import { escapeHtml, formatDate } from './api.js?v=2';
 
 // 完成率圓環：只畫「已完成」一段，中間顯示百分比。
 export function completionRing(percent, label = '完成率') {

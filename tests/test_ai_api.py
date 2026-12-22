@@ -54,18 +54,18 @@ class FallbackTests(unittest.TestCase):
         self.assertEqual(ai.models, [MODELS[0]])
 
     def test_falls_back_in_order(self):
-        # 3.8 忙碌、3.5 回傳的不是 JSON、2.5 成功。
+        # 第一個忙碌、第二個回傳的不是 JSON、第三個成功。
         ai = FakeAi(BUSY, "抱歉，我無法回答", GOOD_REPLY)
         _, model = generate_plan(ai, "準備期中考")
         self.assertEqual(model, MODELS[2])
-        self.assertEqual(ai.models, list(MODELS))
+        self.assertEqual(ai.models, list(MODELS[:3]))
 
     def test_all_models_fail(self):
-        ai = FakeAi(BUSY, BUSY, BUSY)
+        ai = FakeAi(*[BUSY] * len(MODELS))
         with self.assertRaises(AiUnavailable) as context:
             generate_plan(ai, "準備期中考")
         self.assertIn("稍後再試", str(context.exception))
-        self.assertEqual(len(ai.models), 3)
+        self.assertEqual(ai.models, list(MODELS))
 
     def test_missing_key_stops_immediately(self):
         ai = FakeAi(NO_KEY)
@@ -77,17 +77,17 @@ class FallbackTests(unittest.TestCase):
     def test_busy_models_are_skipped_for_a_while(self):
         now = [0.0]
         cooldown = ModelCooldown(seconds=300, clock=lambda: now[0])
-        # 第一次：3.8、3.5 忙碌，2.5 成功。
+        # 第一次：前兩個忙碌，第三個成功。
         generate_plan(FakeAi(BUSY, BUSY, GOOD_REPLY), "準備期中考", cooldown=cooldown)
-        # 5 分鐘內：直接先用 2.5，不再等前兩個失敗。
+        # 5 分鐘內：直接先用第三個，不再等前兩個失敗。
         now[0] = 60
         ai = FakeAi(GOOD_REPLY)
         _, model = generate_plan(ai, "準備期中考", cooldown=cooldown)
         self.assertEqual((model, ai.models), (MODELS[2], [MODELS[2]]))
-        # 2.5 也失敗時，冷卻中的模型仍會被嘗試。
-        ai = FakeAi(BUSY, GOOD_REPLY)
+        # 其他模型也都失敗時，冷卻中的模型仍會被嘗試。
+        ai = FakeAi(*[BUSY] * (len(MODELS) - 2), GOOD_REPLY)
         _, model = generate_plan(ai, "準備期中考", cooldown=cooldown)
-        self.assertEqual(ai.models, [MODELS[2], MODELS[0]])
+        self.assertEqual(ai.models, [*MODELS[2:], MODELS[0]])
         # 冷卻時間過後恢復原本順序。
         now[0] = 1000
         ai = FakeAi(GOOD_REPLY)
@@ -147,7 +147,7 @@ class AiApiTests(unittest.TestCase):
         status, draft = self.request("/api/ai/plan", {"title": "準備期中考", "weekly_hours": 5})
         self.assertEqual(status, 200)
         self.assertEqual(draft["model"], MODELS[1])
-        self.assertEqual(draft["model_name"], "Gemini 3.5 Flash")
+        self.assertEqual(draft["model_name"], "Gemini 3.7 Flash")
         self.assertEqual(draft["summary"], "分兩階段準備")
         self.assertEqual([task["sort_order"] for task in draft["tasks"]], [0, 1, 2])
         # 搜尋關鍵字轉成搜尋連結；沒有關鍵字的任務沒有連結。
@@ -156,7 +156,7 @@ class AiApiTests(unittest.TestCase):
         self.assertEqual(self.request("/api/goals"), (200, []))  # 草稿不寫入資料庫
 
     def test_plan_errors(self):
-        self.start(FakeAi(BUSY, BUSY, BUSY))
+        self.start(FakeAi(*[BUSY] * len(MODELS)))
         self.assertEqual(self.request("/api/ai/plan", {"title": " "})[0], 422)
         status, body = self.request("/api/ai/plan", {"title": "準備期中考"})
         self.assertEqual(status, 503)
@@ -173,7 +173,7 @@ class AiApiTests(unittest.TestCase):
         self.start(FakeAi(BUSY, pieces(GOOD_REPLY)))
         events = self.stream({"title": "準備期中考"})
         self.assertEqual([event["type"] for event in events], ["model", "model", "task", "task", "task", "done"])
-        self.assertEqual(events[1]["model_name"], "Gemini 3.5 Flash")
+        self.assertEqual(events[1]["model_name"], "Gemini 3.7 Flash")
         self.assertEqual([event["task"]["title"] for event in events[2:5]], ["任務1", "任務2", "任務3"])
         self.assertEqual([event["task"]["sort_order"] for event in events[2:5]], [0, 1, 2])
         self.assertTrue(events[2]["task"]["link"].startswith("https://www.google.com/search?q="))
@@ -182,9 +182,9 @@ class AiApiTests(unittest.TestCase):
         self.assertEqual(self.request("/api/goals"), (200, []))  # 草稿不寫入資料庫
 
     def test_plan_stream_error(self):
-        self.start(FakeAi(BUSY, BUSY, BUSY))
+        self.start(FakeAi(*[BUSY] * len(MODELS)))
         events = self.stream({"title": "準備期中考"})
-        self.assertEqual([event["type"] for event in events], ["model"] * 3 + ["error"])
+        self.assertEqual([event["type"] for event in events], ["model"] * len(MODELS) + ["error"])
         self.assertIn("稍後再試", events[-1]["detail"])
 
     def test_save_creates_goal_and_tasks(self):

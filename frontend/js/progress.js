@@ -1,6 +1,6 @@
 // 進度分析（第十週）：完成率與狀態分布、每週完成數、各目標進度，以及需要注意的任務；可只看某個目標。
-import { api, daysUntil, escapeHtml, formatDate, PRIORITY, STATUS, todayISO } from './api.js';
-import { goalProgressList, statusBars, weeklyChart } from './charts.js';
+import { api, daysUntil, escapeHtml, formatDate, PRIORITY, STATUS, todayISO } from './api.js?v=2';
+import { goalProgressList, statusBars, weeklyChart } from './charts.js?v=2';
 
 const goalSelect = document.getElementById('goal-filter');
 let goalsLoaded = false;
