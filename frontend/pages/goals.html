@@ -16,12 +16,15 @@
 <body>
 <nav class="tp-mobile-nav" aria-label="手機版主要導覽"><a href="dashboard.html">首頁</a><a href="goals.html" aria-current="page">我的目標</a><a href="progress.html">進度分析</a><a href="new-goal.html">新增目標</a></nav>
 <div class="tp-shell"><aside class="tp-side"><div class="tp-brand"><span class="tp-brand__mark"></span>智慧任務規劃</div>
-<nav class="tp-nav"><a href="dashboard.html" class=""><span class="tp-nav__ico"></span>首頁</a><a href="goals.html" class="on"><span class="tp-nav__ico"></span>我的目標</a><a href="progress.html" class=""><span class="tp-nav__ico"></span>進度分析</a><a href="#" class=""><span class="tp-nav__ico"></span>設定</a></nav>
+<nav class="tp-nav"><a href="dashboard.html" class=""><span class="tp-nav__ico"></span>首頁</a><a href="goals.html" class="on"><span class="tp-nav__ico"></span>我的目標</a><a href="progress.html" class=""><span class="tp-nav__ico"></span>進度分析</a></nav>
 <div class="tp-side__foot"><a href="new-goal.html" class="tp-btn tp-btn--primary" style="width:100%;justify-content:center;text-decoration:none"><span class="tp-ai-dot"></span>新增目標</a></div></aside>
 <main class="tp-main"><div class="tp-wrap">
 <div class="tp-pagehead"><div><h1 class="tp-h1">我的目標</h1><p class="tp-muted" style="margin:4px 0 0">點選目標可以查看與管理它的任務。</p></div>
 <a href="new-goal.html" class="tp-btn tp-btn--primary"><span class="tp-ai-dot"></span>新增目標</a></div>
+<div class="tp-row app-toolbar"><input type="search" id="goal-search" class="tp-input app-search" placeholder="搜尋目標或任務…" aria-label="搜尋目標或任務" maxlength="100">
+<div class="tp-tabs" id="goal-tabs" role="tablist"></div></div>
 <div id="goal-list" class="app-goal-list" aria-live="polite"><p class="tp-muted">載入中…</p></div>
+<section class="tp-card" style="padding:0" id="task-results" hidden><div class="tp-card__head" style="padding:20px 24px 4px"><h2 class="tp-h2">符合的任務</h2><span class="tp-cap" id="task-results-count"></span></div><div style="padding:4px 8px 12px" id="task-results-list"></div></section>
 </div></main></div>
 </body>
 </html>

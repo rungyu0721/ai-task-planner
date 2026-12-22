@@ -89,7 +89,18 @@ select.tp-input.app-sort { width: auto; height: 32px; }
 #weekly-chart svg:hover .app-bar path { opacity: 0.45; }
 #weekly-chart svg .app-bar:hover path, #weekly-chart svg .app-bar:focus path { opacity: 1; }
 
+/* 第十一週：搜尋與篩選 */
+.app-toolbar { justify-content: space-between; gap: 12px; }
+input.tp-input.app-search { width: min(360px, 100%); height: 36px; }
+input.tp-input.app-search--sm { width: 180px; height: 32px; }
+
+/* 很長的目標或任務名稱不能把版面撐寬：格線欄位允許縮小，下拉選單限制寬度。 */
+.tp-grid-main > *, .tp-grid-side > *, .tp-grid-4 > * { min-width: 0; }
+select.tp-input.app-sort { max-width: 240px; text-overflow: ellipsis; }
+.tp-task__title { overflow-wrap: anywhere; }
+
 @media (max-width: 767px) {
   .app-form-grid { grid-template-columns: 1fr; }
+  input.tp-input.app-search--sm { width: 100%; }
   .tp-task__side { flex-wrap: wrap; }
 }

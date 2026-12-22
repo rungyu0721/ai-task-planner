@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from contextlib import asynccontextmanager
 
@@ -7,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from backend.ai_planner import Generate, gemini_generator
 from backend.ai_routes import router as ai_router
 from backend.calendar_routes import router as calendar_router
+from backend.search_routes import router as search_router
 from backend.stats_routes import router as stats_router
 from backend.database import DEFAULT_DB_PATH, initialize
 from backend.routes import router
@@ -25,6 +27,7 @@ def create_app(db_path: Path = DEFAULT_DB_PATH, generate: Generate | None = None
     application.include_router(ai_router)
     application.include_router(stats_router)
     application.include_router(calendar_router)
+    application.include_router(search_router)
     application.add_api_route("/api/hello", hello, methods=["GET"])
     application.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
     application.add_api_route("/", index, methods=["GET"], response_class=FileResponse)
@@ -43,4 +46,5 @@ def index():
     return FileResponse(FRONTEND_DIR / "index.html")
 
 
-app = create_app()
+# 設定環境變數 TASK_PLANNER_DB 可改用其他資料庫（例如展示用的 demo.db），不影響平常的資料。
+app = create_app(Path(os.environ["TASK_PLANNER_DB"]) if os.environ.get("TASK_PLANNER_DB") else DEFAULT_DB_PATH)

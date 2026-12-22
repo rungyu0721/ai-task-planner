@@ -16,6 +16,7 @@ let goal = null;
 let tasks = [];
 let filter = 'all';
 let sortBy = 'default';
+let keyword = ''; // 第十一週：以關鍵字篩選任務名稱與說明
 let editingTaskId = null; // null 表示新增任務
 
 const FILTERS = [
@@ -78,10 +79,10 @@ function render() {
   }).join('');
 
   const { match } = FILTERS.find(item => item.key === filter);
-  const shown = sortTasks(tasks.filter(match), sortBy);
+  const shown = sortTasks(tasks.filter(task => match(task) && matchesKeyword(task)), sortBy);
   taskList.innerHTML = shown.length
     ? shown.map(taskRow).join('')
-    : `<p class="tp-muted app-empty">${tasks.length ? '這個分類沒有任務。' : '還沒有任務，按「＋ 新增任務」開始規劃。'}</p>`;
+    : `<p class="tp-muted app-empty">${!tasks.length ? '還沒有任務，按「＋ 新增任務」開始規劃。' : keyword ? '沒有符合關鍵字的任務。' : '這個分類沒有任務。'}</p>`;
 }
 
 function taskRow(task) {
@@ -131,6 +132,16 @@ document.addEventListener('click', async event => {
     'delete-goal': () => deleteGoal(),
   };
   await actions[button.dataset.action]?.();
+});
+
+function matchesKeyword(task) {
+  if (!keyword) return true;
+  return `${task.title}\n${task.description}`.toLowerCase().includes(keyword);
+}
+
+document.getElementById('task-search').addEventListener('input', event => {
+  keyword = event.target.value.trim().toLowerCase();
+  render();
 });
 
 document.getElementById('task-sort').addEventListener('change', event => {

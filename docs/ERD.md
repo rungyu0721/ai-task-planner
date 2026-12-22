@@ -2,7 +2,8 @@
 
 第一版採**單一使用者模式**，暫不建立 `users` 資料表；之後若加入登入功能，再於 `goals` 加上 `user_id`。
 
-第三週已實作 `goals`、`tasks` 與關聯索引；`ai_generation_logs` 為後續選用功能，尚未建表。
+已實作 `goals`、`tasks` 與關聯索引；第十週新增 `tasks.link`（舊資料庫啟動時自動補上）。
+`ai_generation_logs` 為選用設計，最後沒有建表：AI 切換模型的過程改寫在伺服器記錄（log）中，見設計決策 6。
 SQLite 以 TEXT 儲存日期（YYYY-MM-DD）與 UTC 時間（ISO 8601）；API 提供型別驗證。
 
 ## 關聯圖
@@ -35,6 +36,7 @@ erDiagram
         INTEGER estimated_minutes "預估分鐘數，可空"
         INTEGER sort_order "顯示順序"
         VARCHAR source "ai / manual"
+        TEXT link "任務連結（http/https），可空"
         DATETIME completed_at "完成時間，可空"
         DATETIME created_at
         DATETIME updated_at
@@ -62,9 +64,10 @@ erDiagram
 | 畫面 | 使用的欄位 |
 |---|---|
 | 新增目標頁 | goals：title、description、target_date、weekly_hours |
-| AI 任務預覽頁 | tasks：title、description、priority、due_date、estimated_minutes、sort_order；goals：ai_summary |
-| 目標詳情頁 | goals 全部；tasks：status、priority、due_date、estimated_minutes |
-| 首頁／進度分析頁 | tasks：status、due_date、completed_at（計算完成率、逾期數） |
+| AI 任務預覽頁 | tasks：title、description、priority、due_date、estimated_minutes、sort_order、link；goals：ai_summary |
+| 目標詳情頁 | goals 全部；tasks：status、priority、due_date、estimated_minutes、link（開始任務、加入 Google 日曆） |
+| 首頁／進度分析頁 | tasks：status、due_date、completed_at、updated_at（計算完成率、逾期數、每週完成數、需要注意的任務） |
+| 我的目標（搜尋） | goals、tasks：title、description |
 
 ## 設計決策
 
@@ -72,4 +75,6 @@ erDiagram
 2. **完成率不另存欄位**：由已完成任務數 ÷ 任務總數即時計算；總數為 0 時顯示 0%。
 3. **`source` 欄位**：區分 AI 產生或手動新增的任務，期末可分析「AI 建議被採用的比例」。
 4. **AI 的假設（assumptions）不存入資料庫**：只在預覽頁讓使用者確認，確認後就不再需要。
-5. **`completed_at`**：標記完成時寫入、重新開啟時清空，用來畫「每日完成數」長條圖。
+5. **`completed_at`**：標記完成時寫入、重新開啟時清空，用來畫「每週完成數」長條圖。
+6. **不建 AI 紀錄表**：一般使用者不需要看 AI 呼叫紀錄；切換模型的原因寫在伺服器記錄中，方便除錯，也讓資料庫保持簡單。
+7. **`link` 只存 http/https 網址**：由 API 驗證，避免 `javascript:` 之類的危險連結被點擊執行。
