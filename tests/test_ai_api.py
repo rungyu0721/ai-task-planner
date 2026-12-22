@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from backend.ai_planner import MODELS, AiUnavailable, ModelError, generate_plan
+from backend.ai_planner import MODELS, AiUnavailable, ModelCooldown, ModelError, generate_plan
 from tests import test_api
 
 GOOD_REPLY = json.dumps({
@@ -71,6 +71,26 @@ class FallbackTests(unittest.TestCase):
             generate_plan(ai, "準備期中考")
         self.assertIn("金鑰", str(context.exception))
         self.assertEqual(len(ai.models), 1)  # 換模型也沒用，不再嘗試
+
+    def test_busy_models_are_skipped_for_a_while(self):
+        now = [0.0]
+        cooldown = ModelCooldown(seconds=300, clock=lambda: now[0])
+        # 第一次：3.8、3.5 忙碌，2.5 成功。
+        generate_plan(FakeAi(BUSY, BUSY, GOOD_REPLY), "準備期中考", cooldown=cooldown)
+        # 5 分鐘內：直接先用 2.5，不再等前兩個失敗。
+        now[0] = 60
+        ai = FakeAi(GOOD_REPLY)
+        _, model = generate_plan(ai, "準備期中考", cooldown=cooldown)
+        self.assertEqual((model, ai.models), (MODELS[2], [MODELS[2]]))
+        # 2.5 也失敗時，冷卻中的模型仍會被嘗試。
+        ai = FakeAi(BUSY, GOOD_REPLY)
+        _, model = generate_plan(ai, "準備期中考", cooldown=cooldown)
+        self.assertEqual(ai.models, [MODELS[2], MODELS[0]])
+        # 冷卻時間過後恢復原本順序。
+        now[0] = 1000
+        ai = FakeAi(GOOD_REPLY)
+        generate_plan(ai, "準備期中考", cooldown=cooldown)
+        self.assertEqual(ai.models, [MODELS[0]])
 
 
 class AiApiTests(unittest.TestCase):

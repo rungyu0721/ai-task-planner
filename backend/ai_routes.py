@@ -22,7 +22,8 @@ def create_plan(body: GoalCreate, request: Request):
     """請 AI 把目標拆成任務草稿；只回傳草稿，不會寫入資料庫。"""
     try:
         plan, model = generate_plan(request.app.state.generate, body.title, body.description,
-                                    body.target_date, body.weekly_hours)
+                                    body.target_date, body.weekly_hours,
+                                    cooldown=request.app.state.cooldown)
     except AiUnavailable as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     tasks = [TaskCreate(**task.model_dump(exclude={"search_query"}), sort_order=index,

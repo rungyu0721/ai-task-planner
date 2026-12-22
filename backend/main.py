@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from backend.ai_planner import Generate, gemini_generator
+from backend.ai_planner import Generate, ModelCooldown, gemini_generator
 from backend.ai_routes import router as ai_router
 from backend.calendar_routes import router as calendar_router
 from backend.search_routes import router as search_router
@@ -23,6 +23,7 @@ def create_app(db_path: Path = DEFAULT_DB_PATH, generate: Generate | None = None
     application = FastAPI(title="AI 智慧任務規劃與管理系統", lifespan=lifespan)
     application.state.db_path = Path(db_path)
     application.state.generate = generate or gemini_generator()
+    application.state.cooldown = ModelCooldown()
     application.include_router(router)
     application.include_router(ai_router)
     application.include_router(stats_router)

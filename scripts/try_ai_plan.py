@@ -17,7 +17,8 @@ from google import genai
 from google.genai import errors, types
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from backend.ai_planner import AiPlan, PlanError, available_minutes, build_prompt, parse_plan  # noqa: E402
+from backend.ai_planner import (AiPlan, PlanError, available_minutes, build_prompt, parse_plan,  # noqa: E402
+                                thinking_config)
 
 PRIORITY = {"high": "高", "medium": "中", "low": "低"}
 
@@ -48,7 +49,8 @@ try:
         model=args.model,
         contents=prompt,
         # 要求模型只回傳符合 AiPlan 結構的 JSON。
-        config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=AiPlan),
+        config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=AiPlan,
+                                           thinking_config=thinking_config(args.model)),
     )
 except errors.APIError as error:
     if error.code in (429, 503):

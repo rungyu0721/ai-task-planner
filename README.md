@@ -65,7 +65,7 @@ Remove-Item Env:TASK_PLANNER_DB                          # 用完後改回平常
 ## 測試
 
 ```powershell
-# 後端 API 測試（34 項，使用臨時資料庫，不影響平常的資料，也不會呼叫 AI）
+# 後端 API 測試（35 項，使用臨時資料庫，不影響平常的資料，也不會呼叫 AI）
 python -m unittest discover -s tests -v
 
 # 瀏覽器端對端測試（7 項，需要 Microsoft Edge）

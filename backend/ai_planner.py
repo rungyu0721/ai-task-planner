@@ -1,5 +1,6 @@
 """AI 任務拆解：產生提示詞、規定 JSON 輸出格式、檢查 AI 回傳的內容（第六週），
 以及呼叫 Gemini、失敗時自動改用備用模型（第七週）。
+加速：減少模型「思考」、前面的模型等太久就換下一個、最近忙碌的模型先跳過。
 """
 from collections.abc import Callable
 from datetime import date
@@ -8,6 +9,8 @@ import logging
 import math
 import os
 import re
+import threading
+import time
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
@@ -21,6 +24,11 @@ MODEL_NAMES = {model: model.removeprefix("models/").replace("gemini-", "Gemini "
                for model in MODELS}
 # 這些錯誤換一個模型可能就會成功：429 額度用完、500/503/504 伺服器忙碌或逾時。
 RETRYABLE_CODES = {429, 500, 503, 504}
+# 前面的模型最多等多久就換下一個（秒）；最後一個模型沒有退路，等久一點。
+FALLBACK_TIMEOUT = 30
+LAST_TIMEOUT = 60
+# 模型失敗後，多久之內先跳過它（秒）。
+COOLDOWN_SECONDS = 300
 
 logger = logging.getLogger(__name__)
 
@@ -149,12 +157,38 @@ def parse_plan(text: str, today: date | None = None, target_date: date | None = 
     return plan
 
 
+class ModelCooldown:
+    """記住最近失敗的模型：冷卻時間內先跳過它，直接用下一個，不用每次都重新等它失敗。"""
+
+    def __init__(self, seconds: float = COOLDOWN_SECONDS, clock: Callable[[], float] = time.monotonic):
+        self.seconds = seconds
+        self.clock = clock
+        self._until: dict[str, float] = {}
+        self._lock = threading.Lock()
+
+    def failed(self, model: str) -> None:
+        with self._lock:
+            self._until[model] = self.clock() + self.seconds
+
+    def succeeded(self, model: str) -> None:
+        with self._lock:
+            self._until.pop(model, None)
+
+    def order(self, models: tuple[str, ...]) -> list[str]:
+        """可用的模型照原順序排前面；冷卻中的排到最後，全部都在冷卻時仍然會試。"""
+        now = self.clock()
+        with self._lock:
+            cooling = {model for model, until in self._until.items() if until > now}
+        return [m for m in models if m not in cooling] + [m for m in models if m in cooling]
+
+
 def generate_plan(generate: Generate, title: str, description: str = "", target_date: date | None = None,
-                  weekly_hours: int | None = None, today: date | None = None) -> tuple[AiPlan, str]:
+                  weekly_hours: int | None = None, today: date | None = None,
+                  cooldown: ModelCooldown | None = None) -> tuple[AiPlan, str]:
     """依序嘗試 MODELS，回傳第一個成功且格式正確的規劃，以及實際使用的模型。"""
     today = today or date.today()
     prompt = build_prompt(title, description, target_date, weekly_hours, today)
-    for model in MODELS:
+    for model in cooldown.order(MODELS) if cooldown else MODELS:
         try:
             plan = parse_plan(generate(model, prompt), today, target_date)
         except ModelError as error:
@@ -164,8 +198,21 @@ def generate_plan(generate: Generate, title: str, description: str = "", target_
         except PlanError as error:
             logger.warning("%s 回傳格式錯誤，改用下一個模型：%s", model, error)
         else:
+            if cooldown:
+                cooldown.succeeded(model)
             return plan, model
+        if cooldown:
+            cooldown.failed(model)
     raise AiUnavailable("AI 目前忙碌中，三個模型都暫時無法使用。請稍後再試，或先手動建立任務。")
+
+
+def thinking_config(model: str):
+    """拆解任務不需要深度推理：2.5 關閉思考，3.x 用最低可用的 LOW（3.8 不支援 MINIMAL）。
+    實測 2.5 Flash 從約 6 秒降到約 3 秒。"""
+    from google.genai import types
+    if "gemini-2.5" in model:
+        return types.ThinkingConfig(thinking_budget=0)
+    return types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW)
 
 
 def gemini_generator() -> Generate:
@@ -185,11 +232,16 @@ def gemini_generator() -> Generate:
                 raise ModelError("尚未設定 AI 金鑰（.env 的 GEMINI_API_KEY），目前無法使用 AI 拆解。", retryable=False)
             # 不使用套件內建的重試：忙碌時直接換下一個模型，比在同一個模型上等待更快。
             client = genai.Client(api_key=api_key, http_options=types.HttpOptions(
-                timeout=60_000, retry_options=types.HttpRetryOptions(attempts=1)))
+                timeout=LAST_TIMEOUT * 1000, retry_options=types.HttpRetryOptions(attempts=1)))
+        timeout = LAST_TIMEOUT if model == MODELS[-1] else FALLBACK_TIMEOUT
         try:
             response = client.models.generate_content(
                 model=model, contents=prompt,
-                config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=AiPlan),
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json", response_schema=AiPlan,
+                    thinking_config=thinking_config(model),
+                    http_options=types.HttpOptions(timeout=timeout * 1000,
+                                                   retry_options=types.HttpRetryOptions(attempts=1))),
             )
         except errors.APIError as error:
             if error.code in RETRYABLE_CODES:
