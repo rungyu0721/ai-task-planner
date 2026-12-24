@@ -28,7 +28,8 @@ MODEL_NAMES = {model: model.removeprefix("models/").replace("gemini-", "Gemini "
 # 這些錯誤換一個模型可能就會成功：429 額度用完、500/503/504 伺服器忙碌或逾時。
 RETRYABLE_CODES = {429, 500, 503, 504}
 # 前面的模型最多等多久就換下一個（秒）；最後一個模型沒有退路，等久一點。
-FALLBACK_TIMEOUT = 30
+# 串流時這是「等下一段文字」的時間：正常的模型幾秒內就開始回傳，等超過 15 秒多半是卡住了。
+FALLBACK_TIMEOUT = 15
 LAST_TIMEOUT = 60
 # 模型失敗後，多久之內先跳過它（秒）。
 COOLDOWN_SECONDS = 300
@@ -114,7 +115,9 @@ def build_prompt(title: str, description: str = "", target_date: date | None = N
         "讓使用者點一下就能開始；不要提供網址。不需要上網的任務（例如和組員開會）留空字串。",
     ]
     if budget:
-        lines.append(f"8. 所有任務的預估時間加總，盡量不要超過 {budget} 分鐘。")
+        lines.append(f"8. 所有任務的預估時間加總，盡量不要超過 {budget} 分鐘。"
+                     "但如果目標在這段時間內明顯做不完，請依實際需要估計時間，不要把任務壓縮到不合理，"
+                     "並在 assumptions 提醒使用者時間不夠、建議延後完成日期。")
     lines += [
         "",
         "【輸出格式】",

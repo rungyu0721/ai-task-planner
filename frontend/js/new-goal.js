@@ -1,6 +1,8 @@
 // 新增目標：手動建立目標，或請 AI 拆解成任務草稿（第七週），草稿到預覽頁確認後才儲存（第八週）。
 // AI 拆解時一邊產生一邊顯示任務（串流），不用盯著轉圈圈等到最後。
-import { PRIORITY, api, errorMessage, escapeHtml, formatDate, readForm, saveDraft, showToast } from './api.js?v=2';
+import {
+  PRIORITY, api, daysUntil, errorMessage, escapeHtml, formatDate, readForm, saveDraft, showToast, todayISO,
+} from './api.js?v=2';
 
 const form = document.getElementById('goal-form');
 const titleInput = form.elements.title;
@@ -36,6 +38,19 @@ form.addEventListener('submit', async event => {
     setBusy(false);
   }
 });
+
+// 完成日期不能選過去；選今天或明天時提醒，否則 AI 只能把任務壓縮在很短的時間內。
+const dateInput = form.elements.target_date;
+const dateHint = document.getElementById('date-hint');
+dateInput.min = todayISO();
+function checkDate() {
+  const days = dateInput.value ? daysUntil(dateInput.value) : null;
+  dateHint.hidden = days === null || days > 1;
+  if (days !== null && days < 0) dateHint.textContent = '完成日期已經過了，請重新選擇。';
+  else if (days !== null && days <= 1) dateHint.textContent = `完成日期是${days === 0 ? '今天' : '明天'}，可用時間很少，確定嗎？`;
+}
+dateInput.addEventListener('input', checkDate);
+form.addEventListener('reset', () => setTimeout(checkDate));
 
 titleInput.addEventListener('input', () => {
   titleInput.classList.remove('tp-input--error');
